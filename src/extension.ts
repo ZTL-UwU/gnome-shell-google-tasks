@@ -274,13 +274,23 @@ const TasksSection = GObject.registerClass({
     titleBox.add_child(addButton);
     box.add_child(titleBox);
 
+    const taskBody = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
+    const taskScroll = new St.ScrollView({
+      style_class: 'google-tasks-list-scroll',
+      x_expand: true,
+      hscrollbar_policy: St.PolicyType.NEVER,
+      vscrollbar_policy: St.PolicyType.AUTOMATIC,
+      child: taskBody,
+    });
+    box.add_child(taskScroll);
+
     this._activeTasksList = new St.BoxLayout({
       style_class: 'tasks-list',
       orientation: Clutter.Orientation.VERTICAL,
       x_expand: true,
     });
 
-    box.add_child(this._activeTasksList);
+    taskBody.add_child(this._activeTasksList);
 
     const completedHeaderContent = new St.BoxLayout({
       x_expand: true,
@@ -319,8 +329,8 @@ const TasksSection = GObject.registerClass({
       visible: false,
     });
 
-    box.add_child(this._completedHeaderButton);
-    box.add_child(this._completedTasksList);
+    taskBody.add_child(this._completedHeaderButton);
+    taskBody.add_child(this._completedTasksList);
 
     this.connect('destroy', () => {
       this._taskListDropdownMenu.destroy();
@@ -583,7 +593,6 @@ export default class GoogleTasksExtension extends Extension {
   private _showCompletedChangedId: number | null = null;
   private _timeframeChangedId: number | null = null;
   private _placementChangedIds: number[] = [];
-  private _calendarTasksScroll: St.ScrollView | null = null;
   private _refreshTimerId: number | null = null;
   private _taskCompleteRefreshTimerId: number | null = null;
   private _selectedTaskListId: string | null = null;
@@ -613,32 +622,21 @@ export default class GoogleTasksExtension extends Extension {
       : fallbackColumn instanceof Clutter.Actor ? fallbackColumn : calendarColumn;
     const tasksSection = this._tasksSection;
     const settings = this._settings;
+    if (displaysSection instanceof St.ScrollView)
+      displaysSection.bind_property('visible', tasksSection, 'visible', GObject.BindingFlags.SYNC_CREATE);
 
     const updatePlacement = () => {
       const placement = getTaskCardPlacement(settings);
       if ((placement === 'above-calendar' || placement === 'below-calendar') && calendar instanceof Clutter.Actor && calendarColumn) {
-        if (!this._calendarTasksScroll) {
-          const contents = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
-          const scroll = new St.ScrollView({
-            style_class: 'google-tasks-calendar-scroll',
-            x_expand: true,
-            overlay_scrollbars: true,
-            hscrollbar_policy: St.PolicyType.NEVER,
-            vscrollbar_policy: St.PolicyType.AUTOMATIC,
-            child: contents,
-          });
-          this._calendarTasksScroll = scroll;
-          calendarColumn.add_child(scroll);
-          if (displaysSection instanceof St.ScrollView)
-            displaysSection.bind_property('visible', scroll, 'visible', GObject.BindingFlags.SYNC_CREATE);
+        if (tasksSection.get_parent() !== calendarColumn) {
           tasksSection.get_parent()?.remove_child(tasksSection);
-          contents.add_child(tasksSection);
+          calendarColumn.add_child(tasksSection);
         }
 
         if (placement === 'above-calendar')
-          calendarColumn.set_child_below_sibling(this._calendarTasksScroll, calendar);
+          calendarColumn.set_child_below_sibling(tasksSection, calendar);
         else
-          calendarColumn.set_child_above_sibling(this._calendarTasksScroll, calendar);
+          calendarColumn.set_child_above_sibling(tasksSection, calendar);
         return;
       }
 
@@ -649,9 +647,6 @@ export default class GoogleTasksExtension extends Extension {
         tasksSection.get_parent()?.remove_child(tasksSection);
         defaultParent.add_child(tasksSection);
       }
-      this._calendarTasksScroll?.destroy();
-      this._calendarTasksScroll = null;
-
       if (placement === 'above-weather' && weatherItem instanceof Clutter.Actor && weatherItem.get_parent() === defaultParent)
         defaultParent.set_child_below_sibling(tasksSection, weatherItem);
       else
@@ -1186,8 +1181,5 @@ export default class GoogleTasksExtension extends Extension {
       this._tasksSection.destroy();
       this._tasksSection = null;
     }
-
-    this._calendarTasksScroll?.destroy();
-    this._calendarTasksScroll = null;
   }
 }

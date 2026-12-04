@@ -3,8 +3,8 @@
     padding: 4px 4px 0 4px;
 }
 
-.google-tasks-calendar-scroll {
-    max-height: 220px;
+.google-tasks-list-scroll {
+    max-height: 180px;
 }
 
 .task-box {
