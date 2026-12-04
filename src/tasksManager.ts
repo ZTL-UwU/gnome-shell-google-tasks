@@ -192,7 +192,13 @@ export class GoogleTasksManager {
     }
   }
 
-  async _jsonRequest<T>(url: string, token: string, method: string = 'GET', body?: object): Promise<T> {
+  async deleteTask(taskListId: string, taskId: string): Promise<void> {
+    const accessToken = await this._getAccessToken();
+    const url = `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(taskListId)}/tasks/${encodeURIComponent(taskId)}`;
+    await this._request(url, accessToken, 'DELETE');
+  }
+
+  private async _request(url: string, token: string, method: string, body?: object): Promise<GLib.Bytes> {
     const message = Soup.Message.new(method, url);
     message.request_headers.append('Authorization', `Bearer ${token}`);
 
@@ -204,9 +210,14 @@ export class GoogleTasksManager {
 
     const responseBytes = await this._httpSession.send_and_read_async(message, GLib.PRIORITY_DEFAULT, this._cancellable);
     const status = message.get_status();
-    if (status !== 200) {
+    if (status < 200 || status >= 300) {
       throw new Error(`HTTP ${status}: ${message.get_reason_phrase()}`);
     }
+    return responseBytes;
+  }
+
+  async _jsonRequest<T>(url: string, token: string, method: string = 'GET', body?: object): Promise<T> {
+    const responseBytes = await this._request(url, token, method, body);
     const data = responseBytes.get_data();
     if (!data)
       throw new Error('No data received');

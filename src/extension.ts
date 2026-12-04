@@ -50,10 +50,12 @@ const EditTaskDialog = GObject.registerClass({
   GTypeName: 'GoogleTasksEditTaskDialog',
   Signals: {
     'task-updated': { param_types: [GObject.TYPE_STRING, GObject.TYPE_STRING] },
+    'task-delete-confirmed': {},
   },
 }, class EditTaskDialog extends ModalDialog.ModalDialog {
   private _entry!: St.Entry;
   private _descriptionEntry!: St.Entry;
+  private _deleteWarning!: St.Label;
   private _originalTitle = '';
 
   _init() {
@@ -84,6 +86,18 @@ const EditTaskDialog = GObject.registerClass({
     });
     this.contentLayout.add_child(this._descriptionEntry);
 
+    this._deleteWarning = new St.Label({
+      text: 'Delete this task permanently? If it was assigned from another app, this can also delete the original task there.',
+      visible: false,
+    });
+    this._deleteWarning.clutter_text.set_line_wrap(true);
+    this.contentLayout.add_child(this._deleteWarning);
+
+    this._showEditButtons();
+    this.setInitialKeyFocus(this._entry);
+  }
+
+  private _showEditButtons() {
     this.setButtons([
       {
         label: 'Cancel',
@@ -91,13 +105,41 @@ const EditTaskDialog = GObject.registerClass({
         key: Clutter.KEY_Escape,
       },
       {
+        label: 'Delete…',
+        action: () => this._confirmDelete(),
+      },
+      {
         label: 'Save',
         default: true,
         action: () => this._onSave(),
       },
     ]);
+  }
 
-    this.setInitialKeyFocus(this._entry);
+  private _confirmDelete() {
+    this._entry.hide();
+    this._descriptionEntry.hide();
+    this._deleteWarning.show();
+    this.clearButtons();
+    const cancel = this.addButton({
+      label: 'Cancel',
+      key: Clutter.KEY_Escape,
+      action: () => {
+        this._deleteWarning.hide();
+        this._entry.show();
+        this._descriptionEntry.show();
+        this._showEditButtons();
+        this._entry.grab_key_focus();
+      },
+    });
+    this.addButton({
+      label: 'Delete',
+      action: () => {
+        this.emit('task-delete-confirmed');
+        this.close();
+      },
+    }).add_style_class_name('destructive-action');
+    cancel.grab_key_focus();
   }
 
   setTask(title: string, notes: string) {
@@ -244,7 +286,7 @@ const TasksSection = GObject.registerClass({
       child: dropdownContent,
     });
 
-    this._taskListDropdownMenu = new PopupMenu.PopupMenu(this._taskListDropdownButton, 0.0, St.Side.TOP);
+    this._taskListDropdownMenu = new PopupMenu.PopupMenu(this._taskListDropdownButton, 0.5, St.Side.TOP);
     Main.uiGroup.add_child(this._taskListDropdownMenu.actor);
     this._taskListDropdownMenu.actor.hide();
 
@@ -1070,6 +1112,10 @@ export default class GoogleTasksExtension extends Extension {
 
     const dialog = new EditTaskDialog();
     dialog.setTask(task.title, task.notes || '');
+    dialog.connect('task-delete-confirmed', () => {
+      if (this._tasksManager && task.taskListId)
+        void this._deleteTask(task.taskListId, task.id);
+    });
     dialog.connect('task-updated', async (_dialog: any, title: string, description: string) => {
       if (!this._tasksManager || !task.taskListId)
         return;
@@ -1082,6 +1128,22 @@ export default class GoogleTasksExtension extends Extension {
       }
     });
     dialog.open();
+  }
+
+  private async _deleteTask(listId: string, taskId: string) {
+    const manager = this._tasksManager;
+    if (!manager)
+      return;
+
+    try {
+      await manager.deleteTask(listId, taskId);
+      if (this._tasksManager === manager)
+        await this._refreshTasks();
+    }
+    catch (error) {
+      if (this._tasksManager === manager)
+        Main.notifyError('Could not delete task', error instanceof Error ? error.message : String(error));
+    }
   }
 
   _onAddSubtask(task: GoogleTask) {
