@@ -3,13 +3,21 @@
     padding: 4px 4px 0 4px;
 }
 
+.google-tasks-calendar-scroll {
+    max-height: 220px;
+}
+
 .task-box {
     padding: 4px 0;
     spacing: 12px;
 }
 
-.task-box-subtask {
+.task-box-subtask:ltr {
     margin-left: 24px;
+}
+
+.task-box-subtask:rtl {
+    margin-right: 24px;
 }
 
 .task-radio {
@@ -103,7 +111,6 @@
     padding: 6px 10px;
     border-radius: 8px;
     background-color: rgba(128, 128, 128, 0.15);
-    text-align: left;
     font-size: 13px;
     font-weight: 800;
 }

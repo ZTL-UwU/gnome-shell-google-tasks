@@ -4,6 +4,7 @@ import type { GoogleTask, GoogleTaskList } from './tasksManager.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -11,7 +12,39 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import { getTaskCardPlacement, TASK_CARD_PLACEMENT_KEYS } from './taskCardPlacement.js';
 import { GoogleTasksManager } from './tasksManager.js';
+
+function titleWithoutLeadingLtrMark(title: string): string {
+  const prefix = /^[\t \u200E]*\u200E/u.exec(title)?.[0];
+  if (!prefix || Pango.find_base_dir(title.slice(prefix.length), -1) !== Pango.Direction.RTL)
+    return title;
+
+  // A leading left-to-right mark can override the title's first visible RTL text.
+  return prefix.replaceAll('\u200E', '') + title.slice(prefix.length);
+}
+
+function taskTitleForDisplay(title: string): string {
+  const text = titleWithoutLeadingLtrMark(title);
+  const phrases = text.split(',,');
+  if (phrases.length !== 2)
+    return text;
+
+  const [first, second] = phrases;
+  if (Pango.find_base_dir(first, -1) !== Pango.Direction.RTL
+    || Pango.find_base_dir(second, -1) !== Pango.Direction.RTL) {
+    return text;
+  }
+
+  const hasLtrText = (phrase: string) =>
+    [...phrase].some(character => Pango.find_base_dir(character, -1) === Pango.Direction.LTR);
+
+  // Put the RTL-only phrase first without moving English words inside the mixed phrase.
+  if (hasLtrText(first) && !hasLtrText(second))
+    return `${second.trim()}،، ${first.trim()}`;
+
+  return text;
+}
 
 const EditTaskDialog = GObject.registerClass({
   GTypeName: 'GoogleTasksEditTaskDialog',
@@ -21,6 +54,7 @@ const EditTaskDialog = GObject.registerClass({
 }, class EditTaskDialog extends ModalDialog.ModalDialog {
   private _entry!: St.Entry;
   private _descriptionEntry!: St.Entry;
+  private _originalTitle = '';
 
   _init() {
     super._init({
@@ -67,7 +101,8 @@ const EditTaskDialog = GObject.registerClass({
   }
 
   setTask(title: string, notes: string) {
-    this._entry.set_text(title);
+    this._originalTitle = title;
+    this._entry.set_text(taskTitleForDisplay(title));
     this._descriptionEntry.set_text(notes);
   }
 
@@ -75,7 +110,8 @@ const EditTaskDialog = GObject.registerClass({
     const title = this._entry.get_text().trim();
     if (title.length > 0) {
       const description = this._descriptionEntry.get_text().trim();
-      this.emit('task-updated', title, description);
+      const savedTitle = title === taskTitleForDisplay(this._originalTitle).trim() ? this._originalTitle : title;
+      this.emit('task-updated', savedTitle, description);
     }
     this.close();
   }
@@ -318,7 +354,7 @@ const TasksSection = GObject.registerClass({
     }
   }
 
-  private _createTaskRow(
+  private _addTaskRow(
     task: GoogleTask,
     isCompleted: boolean,
     onComplete?: (task: GoogleTask) => void,
@@ -327,6 +363,7 @@ const TasksSection = GObject.registerClass({
     onAddSubtask?: (task: GoogleTask) => void,
     depth: number = 0,
   ) {
+    const displayTitle = taskTitleForDisplay(task.title);
     const box = new St.BoxLayout({
       style_class: depth > 0 ? 'task-box task-box-subtask' : 'task-box',
       orientation: Clutter.Orientation.HORIZONTAL,
@@ -334,7 +371,6 @@ const TasksSection = GObject.registerClass({
       reactive: true,
       track_hover: true,
     });
-
     const radio = new St.Button({
       style_class: 'task-radio',
       can_focus: true,
@@ -355,8 +391,9 @@ const TasksSection = GObject.registerClass({
     });
 
     const label = new St.Label({
-      text: task.title,
+      text: displayTitle,
       style_class: 'task-label',
+      x_align: Clutter.ActorAlign.START,
       y_align: Clutter.ActorAlign.CENTER,
     });
 
@@ -371,6 +408,7 @@ const TasksSection = GObject.registerClass({
       const descLabel = new St.Label({
         text: task.notes,
         style_class: 'task-description',
+        x_align: Clutter.ActorAlign.START,
         y_align: Clutter.ActorAlign.CENTER,
       });
       descLabel.clutter_text.set_line_wrap(true);
@@ -449,7 +487,14 @@ const TasksSection = GObject.registerClass({
       box.add_child(addSubtaskButton);
     box.add_child(editButton);
 
-    return box;
+    const list = isCompleted ? this._completedTasksList : this._activeTasksList;
+    list.add_child(box);
+    // Clutter copies the parent's direction when adding a child.
+    const titleDirection = Pango.find_base_dir(displayTitle, -1);
+    if (titleDirection === Pango.Direction.RTL)
+      box.set_text_direction(Clutter.TextDirection.RTL);
+    else if (titleDirection === Pango.Direction.LTR)
+      box.set_text_direction(Clutter.TextDirection.LTR);
   }
 
   addTask(
@@ -459,8 +504,7 @@ const TasksSection = GObject.registerClass({
     onAddSubtask?: (task: GoogleTask) => void,
     depth: number = 0,
   ) {
-    const row = this._createTaskRow(task, false, onComplete, undefined, onEdit, onAddSubtask, depth);
-    this._activeTasksList.add_child(row);
+    this._addTaskRow(task, false, onComplete, undefined, onEdit, onAddSubtask, depth);
   }
 
   addCompletedTask(
@@ -469,8 +513,7 @@ const TasksSection = GObject.registerClass({
     onEdit?: (task: GoogleTask) => void,
     depth: number = 0,
   ) {
-    const row = this._createTaskRow(task, true, undefined, onUncomplete, onEdit, undefined, depth);
-    this._completedTasksList.add_child(row);
+    this._addTaskRow(task, true, undefined, onUncomplete, onEdit, undefined, depth);
   }
 
   setCompletedTasks(tasks: GoogleTask[], onUncomplete?: (task: GoogleTask) => void, onEdit?: (task: GoogleTask) => void) {
@@ -539,6 +582,8 @@ export default class GoogleTasksExtension extends Extension {
   private _sortOrderChangedId: number | null = null;
   private _showCompletedChangedId: number | null = null;
   private _timeframeChangedId: number | null = null;
+  private _placementChangedIds: number[] = [];
+  private _calendarTasksScroll: St.ScrollView | null = null;
   private _refreshTimerId: number | null = null;
   private _taskCompleteRefreshTimerId: number | null = null;
   private _selectedTaskListId: string | null = null;
@@ -551,23 +596,71 @@ export default class GoogleTasksExtension extends Extension {
 
     this._tasksSection = new TasksSection();
     this._tasksManager = new GoogleTasksManager();
-    const dateMenu = Main.panel.statusArea.dateMenu as any;
+    const dateMenu = Main.panel.statusArea.dateMenu;
     if (!dateMenu) {
       Main.notify('Google Tasks Extension', 'Date menu not found');
       return;
     }
 
-    const displaysSection = dateMenu._displaysSection;
-    const displaysBox = displaysSection ? (displaysSection.get_child() as St.BoxLayout) : null;
+    const displaysSection = '_displaysSection' in dateMenu ? dateMenu._displaysSection : null;
+    const displaysBox = displaysSection instanceof St.ScrollView ? displaysSection.get_child() : null;
+    const weatherItem = '_weatherItem' in dateMenu ? dateMenu._weatherItem : null;
+    const calendar = '_calendar' in dateMenu ? dateMenu._calendar : null;
+    const calendarColumn = calendar instanceof Clutter.Actor ? calendar.get_parent() : null;
+    const fallbackColumn = '_calendarColumn' in dateMenu ? dateMenu._calendarColumn : null;
+    const defaultParent = displaysBox instanceof Clutter.Actor
+      ? displaysBox
+      : fallbackColumn instanceof Clutter.Actor ? fallbackColumn : calendarColumn;
+    const tasksSection = this._tasksSection;
+    const settings = this._settings;
 
-    if (displaysBox) {
-      displaysBox.add_child(this._tasksSection);
-    }
-    else {
-      const parent = dateMenu._calendarColumn || dateMenu._calendar?.get_parent();
-      if (parent)
-        parent.add_child(this._tasksSection);
-    }
+    const updatePlacement = () => {
+      const placement = getTaskCardPlacement(settings);
+      if ((placement === 'above-calendar' || placement === 'below-calendar') && calendar instanceof Clutter.Actor && calendarColumn) {
+        if (!this._calendarTasksScroll) {
+          const contents = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
+          const scroll = new St.ScrollView({
+            style_class: 'google-tasks-calendar-scroll',
+            x_expand: true,
+            overlay_scrollbars: true,
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            child: contents,
+          });
+          this._calendarTasksScroll = scroll;
+          calendarColumn.add_child(scroll);
+          if (displaysSection instanceof St.ScrollView)
+            displaysSection.bind_property('visible', scroll, 'visible', GObject.BindingFlags.SYNC_CREATE);
+          tasksSection.get_parent()?.remove_child(tasksSection);
+          contents.add_child(tasksSection);
+        }
+
+        if (placement === 'above-calendar')
+          calendarColumn.set_child_below_sibling(this._calendarTasksScroll, calendar);
+        else
+          calendarColumn.set_child_above_sibling(this._calendarTasksScroll, calendar);
+        return;
+      }
+
+      if (!defaultParent)
+        return;
+
+      if (tasksSection.get_parent() !== defaultParent) {
+        tasksSection.get_parent()?.remove_child(tasksSection);
+        defaultParent.add_child(tasksSection);
+      }
+      this._calendarTasksScroll?.destroy();
+      this._calendarTasksScroll = null;
+
+      if (placement === 'above-weather' && weatherItem instanceof Clutter.Actor && weatherItem.get_parent() === defaultParent)
+        defaultParent.set_child_below_sibling(tasksSection, weatherItem);
+      else
+        defaultParent.set_child_above_sibling(tasksSection, null);
+    };
+
+    this._placementChangedIds = TASK_CARD_PLACEMENT_KEYS
+      .map(key => settings.connect(`changed::${key}`, updatePlacement));
+    updatePlacement();
 
     // this._tasksSection.connect('clicked', () => {
     //   Gio.AppInfo.launch_default_for_uri('https://tasks.google.com/', null);
@@ -1073,6 +1166,10 @@ export default class GoogleTasksExtension extends Extension {
       this._settings.disconnect(this._timeframeChangedId);
       this._timeframeChangedId = null;
     }
+
+    for (const id of this._placementChangedIds)
+      this._settings?.disconnect(id);
+    this._placementChangedIds = [];
     this._settings = null;
 
     this._selectedTaskListId = null;
@@ -1089,5 +1186,8 @@ export default class GoogleTasksExtension extends Extension {
       this._tasksSection.destroy();
       this._tasksSection = null;
     }
+
+    this._calendarTasksScroll?.destroy();
+    this._calendarTasksScroll = null;
   }
 }

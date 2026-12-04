@@ -4,6 +4,8 @@ import Gtk from 'gi://Gtk';
 
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import { getTaskCardPlacement, TASK_CARD_PLACEMENT_KEY, TASK_CARD_PLACEMENTS } from './taskCardPlacement.js';
+
 const REFRESH_INTERVAL_KEY = 'refresh-interval';
 const TASK_SORT_ORDER_KEY = 'task-sort-order';
 const SHOW_COMPLETED_TASKS_KEY = 'show-completed-tasks';
@@ -86,10 +88,25 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
         settings.set_string(TASK_TIMEFRAME_KEY, selectedOption.id);
     });
 
+    const placement = getTaskCardPlacement(settings);
+    const placementRow = new Adw.ComboRow({
+      title: 'Task card position',
+      subtitle: 'Choose where Google Tasks appears in the date menu.',
+      model: Gtk.StringList.new(TASK_CARD_PLACEMENTS.map(option => option.label)),
+      selected: TASK_CARD_PLACEMENTS.findIndex(option => option.id === placement),
+    });
+
+    placementRow.connect('notify::selected', () => {
+      const selectedOption = TASK_CARD_PLACEMENTS[placementRow.selected];
+      if (selectedOption)
+        settings.set_string(TASK_CARD_PLACEMENT_KEY, selectedOption.id);
+    });
+
     group.add(refreshIntervalRow);
     group.add(sortRow);
     group.add(showCompletedRow);
     group.add(timeframeRow);
+    group.add(placementRow);
     page.add(group);
     window.add(page);
   }

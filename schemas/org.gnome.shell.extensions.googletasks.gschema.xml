@@ -15,6 +15,14 @@
     <value value="3" nick="this-month"/>
   </enum>
 
+  <enum id="org.gnome.shell.extensions.googletasks.TaskCardPlacement">
+    <value value="0" nick="previous"/>
+    <value value="1" nick="above-calendar"/>
+    <value value="2" nick="below-calendar"/>
+    <value value="3" nick="above-weather"/>
+    <value value="4" nick="below-weather"/>
+  </enum>
+
   <schema id="org.gnome.shell.extensions.googletasks" path="/org/gnome/shell/extensions/googletasks/">
     <key name="refresh-interval" type="i">
       <default>20</default>
@@ -36,6 +44,21 @@
       <default>'all'</default>
       <summary>Task display timeframe</summary>
       <description>Which due date range to display in the panel.</description>
+    </key>
+    <key name="tasks-above-weather" type="b">
+      <default>false</default>
+      <summary>Show tasks above Weather</summary>
+      <description>Move the Google Tasks card above Weather in the date menu.</description>
+    </key>
+    <key name="tasks-above-calendar" type="b">
+      <default>false</default>
+      <summary>Show tasks above Calendar</summary>
+      <description>Move the Google Tasks card between the date heading and the calendar grid.</description>
+    </key>
+    <key name="task-card-placement" enum="org.gnome.shell.extensions.googletasks.TaskCardPlacement">
+      <default>'previous'</default>
+      <summary>Task card position</summary>
+      <description>Where to show the Google Tasks card. Use the previous placement settings until a position is chosen.</description>
     </key>
   </schema>
 </schemalist>
