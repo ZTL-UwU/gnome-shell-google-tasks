@@ -60,5 +60,11 @@
       <summary>Task card position</summary>
       <description>Where to show the Google Tasks card. Use the previous placement settings until a position is chosen.</description>
     </key>
+    <key name="task-title-scroll-speed" type="i">
+      <default>70</default>
+      <range min="20" max="300"/>
+      <summary>Task title scroll speed</summary>
+      <description>Pixels per second for long task titles scrolling on hover.</description>
+    </key>
   </schema>
 </schemalist>

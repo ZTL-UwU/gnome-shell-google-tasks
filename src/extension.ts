@@ -14,6 +14,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import { getTaskCardPlacement, TASK_CARD_PLACEMENT_KEYS } from './taskCardPlacement.js';
 import { GoogleTasksManager } from './tasksManager.js';
+import { createTaskTitleMarquee } from './taskTitleMarquee.js';
 
 function titleWithoutLeadingLtrMark(title: string): string {
   const prefix = /^[\t \u200E]*\u200E/u.exec(title)?.[0];
@@ -242,14 +243,16 @@ const TasksSection = GObject.registerClass({
   private _completedChevronIcon!: St.Icon;
   private _completedTasksList!: St.BoxLayout;
   private _completedExpanded: boolean = false;
+  private readonly _settings: Gio.Settings;
 
-  _init() {
-    super._init({
+  constructor(settings: Gio.Settings) {
+    super({
       style_class: 'weather-button',
       x_expand: true,
       can_focus: false,
       layout_manager: new Clutter.BoxLayout({ orientation: Clutter.Orientation.VERTICAL }),
     });
+    this._settings = settings;
 
     const box = new St.BoxLayout({
       style_class: 'weather-box',
@@ -454,7 +457,7 @@ const TasksSection = GObject.registerClass({
       y_align: Clutter.ActorAlign.CENTER,
       x_expand: true,
     });
-    textBox.add_child(label);
+    textBox.add_child(createTaskTitleMarquee(box, label, this._settings));
 
     if (task.notes) {
       const descLabel = new St.Label({
@@ -645,7 +648,7 @@ export default class GoogleTasksExtension extends Extension {
   enable() {
     this._settings = this.getSettings();
 
-    this._tasksSection = new TasksSection();
+    this._tasksSection = new TasksSection(this._settings);
     this._tasksManager = new GoogleTasksManager();
     const dateMenu = Main.panel.statusArea.dateMenu;
     if (!dateMenu) {

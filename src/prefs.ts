@@ -5,6 +5,7 @@ import Gtk from 'gi://Gtk';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import { getTaskCardPlacement, TASK_CARD_PLACEMENT_KEY, TASK_CARD_PLACEMENTS } from './taskCardPlacement.js';
+import { TASK_TITLE_SCROLL_SPEED_KEY } from './taskTitleScrollSpeed.js';
 
 const REFRESH_INTERVAL_KEY = 'refresh-interval';
 const TASK_SORT_ORDER_KEY = 'task-sort-order';
@@ -102,11 +103,27 @@ export default class GoogleTasksPreferences extends ExtensionPreferences {
         settings.set_string(TASK_CARD_PLACEMENT_KEY, selectedOption.id);
     });
 
+    const titleScrollSpeedRow = new Adw.SpinRow({
+      title: 'Task title scroll speed',
+      subtitle: 'How fast long titles move on hover (pixels per second).',
+      adjustment: new Gtk.Adjustment({
+        lower: 20,
+        upper: 300,
+        step_increment: 10,
+        page_increment: 50,
+      }),
+      digits: 0,
+      numeric: true,
+    });
+
+    settings.bind(TASK_TITLE_SCROLL_SPEED_KEY, titleScrollSpeedRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+
     group.add(refreshIntervalRow);
     group.add(sortRow);
     group.add(showCompletedRow);
     group.add(timeframeRow);
     group.add(placementRow);
+    group.add(titleScrollSpeedRow);
     page.add(group);
     window.add(page);
   }
