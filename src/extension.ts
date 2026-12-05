@@ -106,7 +106,7 @@ const EditTaskDialog = GObject.registerClass({
         key: Clutter.KEY_Escape,
       },
       {
-        label: 'Delete…',
+        label: 'Delete',
         action: () => this._confirmDelete(),
       },
       {
