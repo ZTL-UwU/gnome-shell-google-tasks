@@ -23,6 +23,10 @@ A Gnome shell extension to manage your [Google Tasks](https://tasks.google.com) 
 1. Log in to Gnome Online Accounts with your Google account **(Settings > Online Accounts)**. Make sure "Tasks" is enabled in the OAuth permissions.
 2. Open the notification panel by clicking on the clock in the top bar or pressing `Super + V`.
 
+Task rows follow the writing direction of their titles. Use **Task card position** in the extension preferences to place the card above or below the calendar grid, or above or below Weather.
+
+When `,,` separates a mixed RTL/LTR phrase from an RTL-only phrase, with both phrases starting in RTL, the RTL-only phrase is shown first in the task list and editor. Viewing or saving without changing the title leaves the stored title intact.
+
 ## Development & deploy
 
 ### Prerequisites
